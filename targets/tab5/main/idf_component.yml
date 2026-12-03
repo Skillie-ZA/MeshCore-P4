@@ -1,0 +1,8 @@
+## MeshCore-P4 / Tab5 target. The C6 slave image inside esp_hosted 1.4.0 is what gives the
+## radio-less P4 a BLE controller (see patches/esp_hosted_c6_ble.patch). Board support
+## (m5_tab5_component, m5_tab5_keyboard_component) lives in ../components.
+dependencies:
+  idf:
+    version: '>=5.3'
+  espressif/esp_hosted: '1.4.0'
+  espressif/esp_wifi_remote: '0.8.5'

@@ -1,0 +1,28 @@
+menu "MeshCore-P4 project options"
+
+    config MCP4_DEFAULT_LAT_E6
+        int "Default map centre latitude (micro-degrees)"
+        default 51477900
+        range -90000000 90000000
+        help
+            Where the Map / Find My views and the lazy-discover "closest first"
+            ordering start when the device has no GPS fix and no advertised
+            position. Micro-degrees (degrees x 1,000,000). Default: Greenwich.
+
+    config MCP4_DEFAULT_LON_E6
+        int "Default map centre longitude (micro-degrees)"
+        default -1500
+        range -180000000 180000000
+        help
+            See MCP4_DEFAULT_LAT_E6.
+
+    config MCP4_REPO_URL
+        string "Project URL sent in the map-tile HTTP User-Agent"
+        default "https://github.com/Skillie-ZA/MeshCore-P4"
+        help
+            OpenStreetMap's tile policy requires a User-Agent that identifies
+            YOUR application and gives a way to contact its operator. Set this
+            to the URL of the repository you publish the firmware from.
+            Never use another project's URL here.
+
+endmenu

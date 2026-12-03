@@ -1,0 +1,18 @@
+# build output and downloaded dependencies (rebuilt by scripts/build.sh)
+build/
+build_*/
+managed_components/
+sdkconfig
+sdkconfig.old
+*.elf
+*.map
+# local-only: personal settings, logs, editor and OS files
+sdkconfig.local
+*.log
+.DS_Store
+.vscode/
+.idea/
+__pycache__/
+# release images are attached to GitHub Releases, not committed (see release/README.md)
+release/**/*.bin
+!release/.gitkeep

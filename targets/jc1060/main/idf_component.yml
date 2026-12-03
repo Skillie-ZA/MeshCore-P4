@@ -1,0 +1,11 @@
+## Meshcore companion client. Same hosted stack as Tab5-Meshtastic: the C6
+## slave image inside esp_hosted 1.4.0 is what gives the radio-less P4 a BLE
+## controller. JC1060P470 board layer lives in main/board (JD9165 + GT911).
+dependencies:
+  idf:
+    version: '>=5.3'
+  espressif/esp_hosted: '1.4.0'
+  espressif/esp_wifi_remote: '0.8.5'
+  espressif/esp_lvgl_port: '^2.7.2'
+  espressif/esp_lcd_touch_gt911: '^1.1.1'
+  lvgl/lvgl: '^9.2.0'

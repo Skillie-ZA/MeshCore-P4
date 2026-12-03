@@ -1,0 +1,273 @@
+--- a/managed_components/espressif__esp_hosted/common/proto/esp_hosted_rpc.pb-c.h
++++ b/managed_components/espressif__esp_hosted/common/proto/esp_hosted_rpc.pb-c.h
+@@ -250,6 +250,15 @@
+    */
+   RPC_ID__Req_SetWifiMode = 260,
+   /*
++   *0x10a on slave fw >= 2.6. Empty request. Not in this host's original proto.
++   */
++  RPC_ID__Req_OTAActivate = 266,
++  /*
++   *0x183. 3.x coprocessor: start Bluetooth. Not in this host's proto;
++   * the request body is appended as an unknown field.
++   */
++  RPC_ID__Req_FeatureControl = 387,
++  /*
+    *0x10e
+    */
+   RPC_ID__Req_WifiSetPs = 270,
+@@ -598,6 +607,8 @@
+   RPC_ID__Resp_SetMacAddress = 514,
+   RPC_ID__Resp_GetWifiMode = 515,
+   RPC_ID__Resp_SetWifiMode = 516,
++  /* 0x20a on slave fw >= 2.6. */
++  RPC_ID__Resp_OTAActivate = 522,
+   RPC_ID__Resp_WifiSetPs = 526,
+   RPC_ID__Resp_WifiGetPs = 527,
+   RPC_ID__Resp_OTABegin = 528,
+@@ -692,10 +703,15 @@
+   RPC_ID__Resp_GetCoprocessorFwVersion = 606,
+   RPC_ID__Resp_WifiScanGetApRecord = 607,
+   /*
++   *0x283. Answer to Req_FeatureControl. The >= Resp_Max check rejects
++   * this id unless Resp_Max is strictly above it. Not an array bound.
++   */
++  RPC_ID__Resp_FeatureControl = 643,
++  /*
+    * Add new control path command response before Resp_Max
+    * and update Resp_Max 
+    */
+-  RPC_ID__Resp_Max = 608,
++  RPC_ID__Resp_Max = 644,
+   /*
+    ** Event Msgs *
+    */
+--- a/managed_components/espressif__esp_hosted/host/drivers/rpc/core/rpc_req.c
++++ b/managed_components/espressif__esp_hosted/host/drivers/rpc/core/rpc_req.c
+@@ -11,6 +11,9 @@
+ 
+ DEFINE_LOG_TAG(rpc_req);
+ 
++/* BT FeatureControl command: 1 = init, 3 = enable. Set before send. */
++uint8_t g_rpc_bt_feat_cmd = 1;
++
+ #define ADD_RPC_BUFF_TO_FREE_LATER(BuFf) {                                      \
+ 	assert((app_req->n_rpc_free_buff_hdls+1)<=MAX_FREE_BUFF_HANDLES);           \
+ 	app_req->rpc_free_buff_hdls[app_req->n_rpc_free_buff_hdls++] = BuFf;        \
+@@ -65,6 +68,7 @@
+ 	case RPC_ID__Req_WifiGetPs:
+ 	case RPC_ID__Req_OTABegin:
+ 	case RPC_ID__Req_OTAEnd:
++	case RPC_ID__Req_OTAActivate:
+ 	case RPC_ID__Req_WifiDeinit:
+ 	case RPC_ID__Req_WifiStart:
+ 	case RPC_ID__Req_WifiStop:
+@@ -463,6 +467,25 @@
+ 		req_payload->bandmode = app_req->u.wifi_band_mode;
+ 		break;
+ #endif
++	} case RPC_ID__Req_FeatureControl: {
++		/* This host's descriptor has no field 387. protobuf-c packs
++		 * unknown length-delimited fields verbatim, length prefix included. */
++		static ProtobufCMessageUnknownField bt_uf;
++		static uint8_t bt_body[5];
++		bt_body[0] = 4;
++		bt_body[1] = 0x08;                 /* feature */
++		bt_body[2] = 0x01;                 /* Feature_Bluetooth */
++		bt_body[3] = 0x10;                 /* command */
++		bt_body[4] = g_rpc_bt_feat_cmd;    /* 1 init, 3 enable */
++		bt_uf.tag = 387;
++		bt_uf.wire_type = PROTOBUF_C_WIRE_TYPE_LENGTH_PREFIXED;
++		bt_uf.len = sizeof(bt_body);
++		bt_uf.data = bt_body;
++		req->base.n_unknown_fields = 1;
++		req->base.unknown_fields = &bt_uf;
++		req->payload_case = RPC__PAYLOAD__NOT_SET;
++		ESP_LOGI(TAG, "FeatureControl command %u", g_rpc_bt_feat_cmd);
++		break;
+ 	} default: {
+ 		*failure_status = RPC_ERR_UNSUPPORTED_MSG;
+ 		ESP_LOGE(TAG, "Unsupported RPC Req[%u]",req->msg_id);
+--- a/managed_components/espressif__esp_hosted/host/drivers/rpc/core/rpc_rsp.c
++++ b/managed_components/espressif__esp_hosted/host/drivers/rpc/core/rpc_rsp.c
+@@ -115,6 +115,86 @@
+  * application structure `ctrl_cmd_t`
+  * This function is called after protobuf decoding is successful
+  **/
++/* Field 643 is unknown to this host. Its body is Rpc_Resp_FeatureControl:
++ * int32 resp = 1, then the echoed feature and command. resp 0 is omitted. */
++static int32_t feature_control_resp_code(const Rpc *rpc_msg)
++{
++	unsigned i;
++	for (i = 0; i < rpc_msg->base.n_unknown_fields; i++) {
++		const ProtobufCMessageUnknownField *f = &rpc_msg->base.unknown_fields[i];
++		size_t off, used, len;
++		const uint8_t *p;
++		int32_t blen;
++		if (f->tag != 643 || f->wire_type != PROTOBUF_C_WIRE_TYPE_LENGTH_PREFIXED || !f->data || f->len < 1)
++			continue;
++		ESP_LOG_BUFFER_HEX(TAG, f->data, f->len > 24 ? 24 : f->len);
++		blen = 0;
++		used = 0;
++		{
++			uint64_t v = 0;
++			unsigned shift = 0;
++			while (used < f->len && used < 5) {
++				uint8_t b = f->data[used++];
++				v |= (uint64_t)(b & 0x7f) << shift;
++				if ((b & 0x80) == 0) { blen = (int32_t)v; break; }
++				shift += 7;
++			}
++		}
++		if (used == 0 || blen < 0 || (size_t)used + (size_t)blen > f->len)
++			return 0;
++		p = f->data + used;
++		len = (size_t)blen;
++		off = 0;
++		while (off < len) {
++			uint64_t key = 0, val = 0;
++			unsigned shift = 0;
++			size_t kused = 0;
++			uint32_t field, wt;
++			while (off + kused < len && kused < 5) {
++				uint8_t b = p[off + kused++];
++				key |= (uint64_t)(b & 0x7f) << shift;
++				if ((b & 0x80) == 0) break;
++				shift += 7;
++			}
++			off += kused;
++			field = (uint32_t)(key >> 3);
++			wt = (uint32_t)(key & 7);
++			if (wt == 0) {
++				shift = 0;
++				kused = 0;
++				while (off + kused < len && kused < 10) {
++					uint8_t b = p[off + kused++];
++					val |= (uint64_t)(b & 0x7f) << shift;
++					if ((b & 0x80) == 0) break;
++					shift += 7;
++				}
++				off += kused;
++				if (field == 1) return (int32_t)val;
++			} else if (wt == 2) {
++				shift = 0;
++				kused = 0;
++				val = 0;
++				while (off + kused < len && kused < 5) {
++					uint8_t b = p[off + kused++];
++					val |= (uint64_t)(b & 0x7f) << shift;
++					if ((b & 0x80) == 0) break;
++					shift += 7;
++				}
++				off += kused + (size_t)val;
++			} else if (wt == 5) {
++				off += 4;
++			} else if (wt == 1) {
++				off += 8;
++			} else {
++				break;
++			}
++		}
++		return 0;
++	}
++	ESP_LOGW(TAG, "FeatureControl response had no field 643");
++	return 0;
++}
++
+ int rpc_parse_rsp(Rpc *rpc_msg, ctrl_cmd_t *app_resp)
+ {
+ 	uint16_t i = 0;
+@@ -188,6 +268,18 @@
+ 			goto fail_parse_rpc_msg;
+ 		}
+ 		break;
++	} case RPC_ID__Resp_OTAActivate: {
++		/* This host protobuf has no resp_ota_activate field.
++		 * The slave switches its boot partition before it replies. */
++		break;
++	} case RPC_ID__Resp_FeatureControl: {
++		int32_t code = feature_control_resp_code(rpc_msg);
++		if (code != 0) {
++			app_resp->resp_event_status = code;
++			ESP_LOGW(TAG, "FeatureControl resp %ld", (long)code);
++			goto fail_parse_rpc_msg;
++		}
++		break;
+ 	} case RPC_ID__Resp_WifiSetMaxTxPower: {
+ 		RPC_FAIL_ON_NULL(resp_set_wifi_max_tx_power);
+ 		RPC_ERR_IN_RESP(resp_set_wifi_max_tx_power);
+--- a/managed_components/espressif__esp_hosted/host/drivers/rpc/wrap/rpc_wrap.c
++++ b/managed_components/espressif__esp_hosted/host/drivers/rpc/wrap/rpc_wrap.c
+@@ -475,7 +475,9 @@
+ 	case RPC_ID__Resp_WifiGetBand:
+ 	case RPC_ID__Resp_WifiSetBandMode:
+ 	case RPC_ID__Resp_WifiGetBandMode:
+-	case RPC_ID__Resp_GetCoprocessorFwVersion: {
++	case RPC_ID__Resp_GetCoprocessorFwVersion:
++	case RPC_ID__Resp_OTAActivate:
++	case RPC_ID__Resp_FeatureControl: {
+ 		/* Intended fallthrough */
+ 		break;
+ 	} default: {
+@@ -852,6 +854,45 @@
+ 	return rpc_rsp_callback(resp);
+ }
+ 
++/* Slave fw >= 2.6 validates on OTA end and stays on the old image until
++ * Req_OTAActivate (266). This host's protobuf has no name for that id. */
++extern int rpc_send_req(ctrl_cmd_t *app_req);
++extern ctrl_cmd_t * rpc_wait_and_parse_sync_resp(ctrl_cmd_t *req);
++
++int rpc_ota_activate(void)
++{
++	ctrl_cmd_t *req = RPC_DEFAULT_REQ();
++	ctrl_cmd_t *resp = NULL;
++
++	req->msg_id = RPC_ID__Req_OTAActivate;
++	if (SUCCESS != rpc_send_req(req)) {
++		ESP_LOGE(OTA_TAG, "Failed to send OTA activate");
++		return FAILURE;
++	}
++	resp = rpc_wait_and_parse_sync_resp(req);
++	return rpc_rsp_callback(resp);
++}
++
++/* 3.x coprocessors leave the controller off until this RPC.
++ * command 1 = BT init, command 3 = BT enable. */
++extern uint8_t g_rpc_bt_feat_cmd;
++
++int rpc_bt_feature(uint8_t command)
++{
++	ctrl_cmd_t *req = RPC_DEFAULT_REQ();
++	ctrl_cmd_t *resp = NULL;
++
++	g_rpc_bt_feat_cmd = command;
++	req->msg_id = RPC_ID__Req_FeatureControl;
++	req->rsp_timeout_sec = 15;
++	if (SUCCESS != rpc_send_req(req)) {
++		ESP_LOGE(TAG, "Failed to send BT feature cmd %u", command);
++		return FAILURE;
++	}
++	resp = rpc_wait_and_parse_sync_resp(req);
++	return rpc_rsp_callback(resp);
++}
++
+ #if !OTA_FROM_WEB_URL
+ /* This assumes full slave binary is present locally */
+ int rpc_ota(char* image_path)
+--- a/managed_components/espressif__esp_hosted/host/drivers/transport/transport_drv.c
++++ b/managed_components/espressif__esp_hosted/host/drivers/transport/transport_drv.c
+@@ -329,8 +329,13 @@
+ 	return channel;
+ }
+ 
++/* Read by the Tab5 app. Factory C6 images report WLAN only (0x01); a
++ * BLE-capable slave also sets ESP_BT_SDIO_SUPPORT (bit 2). */
++uint8_t g_hosted_slave_cap;
++
+ void process_capabilities(uint8_t cap)
+ {
++	g_hosted_slave_cap = cap;
+ 	ESP_LOGI(TAG, "capabilities: 0x%x",cap);
+ }
+ 

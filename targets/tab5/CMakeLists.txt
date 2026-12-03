@@ -1,0 +1,5 @@
+# MeshCore-P4 / Tab5 target: M5Stack Tab5 (ESP32-P4) with upstream MeshCore running on-device (Wio-SX1262 on the M5-Bus)
+cmake_minimum_required(VERSION 3.16)
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+set(PROJECT_VER "1.0.0")
+project(meshcore_p4_tab5)
