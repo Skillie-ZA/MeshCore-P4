@@ -16,7 +16,7 @@ Bluetooth feature command.
 | Built from | Espressif `esp-hosted-mcu` (Apache-2.0), co-processor project `eh_cp_bt_wifi_hosted_hci_mcu` (Wi-Fi + Bluetooth VHCI) |
 | Application descriptor | name `eh_cp_bt_wifi_hosted_hci_mcu`, project version `1`, ESP-IDF `v5.5.5`, compiled 26 Sep 2026 22:40:26 |
 | Chip | ESP32-C6 (chip id 13), SDIO transport |
-| Licence | Apache-2.0 (ESP-Hosted-MCU) plus Espressif's proprietary binary radio libraries (redistribution on Espressif chips is permitted by Espressif's licence) |
+| Licence | Apache-2.0 for ESP-Hosted-MCU and for the prebuilt ESP32-C6 PHY / Wi-Fi / Bluetooth libraries in ESP-IDF 5.x (object form; see `components/esp_phy/lib/LICENSE` and `components/esp_wifi/lib/LICENSE`). The BT controller `NOTICE` credits Apache Mynewt NimBLE, Espressif, and Runtime Inc. |
 
 It is **not** from Tab5-Meshtastic: that repository does not contain this file. (An earlier draft of the notices said
 it was; that was wrong and is corrected.) The `strings` of the image show the ESP-Hosted-MCU 3.x core

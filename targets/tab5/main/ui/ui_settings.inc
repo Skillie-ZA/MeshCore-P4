@@ -476,8 +476,9 @@ static void st_tab_main(const app_snapshot_t* s)
     st_row("RadioLib (Jan Gromes)", "MIT", nullptr, 0, ST_INFO);
     st_row("Twemoji (Twitter / X)", "CC BY 4.0", nullptr, 0, ST_INFO);
     st_row("\xC2\xA9 OpenStreetMap contributors", "ODbL", nullptr, 0, ST_INFO);
+    st_row("M5Stack Tab5 support", "MIT", nullptr, 0, ST_INFO);
     st_row("ESP-IDF (Espressif)", "Apache-2.0", nullptr, 0, ST_INFO);
-    st_note("MeshCore-P4 is free software: GPL-3.0, with source at " CONFIG_MCP4_REPO_URL ". No warranty. "
+    st_note("MeshCore-P4 is free software: GPL-3.0-only, with source at " CONFIG_MCP4_REPO_URL ". No warranty. "
             "Full notices: THIRD_PARTY_NOTICES.md in the repository.");
 }
 

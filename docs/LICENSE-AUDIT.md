@@ -37,12 +37,12 @@ See `THIRD_PARTY_NOTICES.md` for the full list with copyright holders and source
 | rweather Crypto, Densaugeo base64 | MIT | yes | notices kept |
 | LVGL 9.6.0 (+ lodepng) | MIT / zlib | yes | notices kept |
 | ESP-IDF 5.4.1, esp_hosted, esp_wifi_remote, eppp_link, esp_lvgl_port, touch/i2c components | Apache-2.0 (+ BSD parts) | yes | not stored in repo; pinned in `dependencies.lock` |
-| M5Stack Tab5 BSP components | MIT per SPDX headers | yes | VERIFY text against upstream repo |
+| M5Stack Tab5 board support (`m5_tab5_component`) | MIT, (c) 2025 M5Stack Technology CO LTD, from [M5Tab5-UserDemo](https://github.com/m5stack/M5Tab5-UserDemo) | yes | verbatim `LICENSE` in `LICENSES/MIT-M5Stack.txt` |
 | Espressif LCD/port sources in `components/` | Apache-2.0 | yes | headers kept |
 | FatFs (ChaN) | FatFs licence (BSD-style) | yes | licence in `LICENSES/` |
 | Montserrat (built-in + Latin subset), Font Awesome Free, Material Icons | OFL / CC BY 4.0 / Apache-2.0 | yes | credited |
 | Twemoji (emoji_data.c) | CC BY 4.0 | yes if credited | credited in README + notices; also add an in-app credit (below) |
-| C6 `c6_network_adapter.bin` | Apache-2.0 (ESP-Hosted-MCU) + Espressif radio blobs | yes | provenance in `docs/C6-FIRMWARE.md` |
+| C6 `c6_network_adapter.bin` | Apache-2.0 (ESP-Hosted-MCU and ESP-IDF 5.x RF libraries, object form) | yes | provenance in `docs/C6-FIRMWARE.md` |
 
 ## Pre-release checklist (status 3 December 2026, Europe/London)
 
@@ -55,7 +55,7 @@ See `THIRD_PARTY_NOTICES.md` for the full list with copyright holders and source
 | 5 | C6 co-processor firmware provenance | DONE: `docs/C6-FIRMWARE.md`. Byte-identical to pioarduino/esp-hosted-mcu-firmware v3.0.6 `network_adapter_esp32c6.bin` (Apache-2.0, ESP-Hosted-MCU, ESP-IDF 5.5.5). Earlier text saying it came from Tab5-Meshtastic was wrong and is corrected. |
 | 6 | In-app credits | DONE: Settings > Main > "Credits & licence" (MeshCore MIT, Tab5-Meshtastic by Adam Wien GPL-3.0, LVGL, RadioLib (Tab5), Twemoji CC BY 4.0, OpenStreetMap contributors ODbL, ESP-IDF, GPL-3.0 and the source URL). Map attribution uses the real (c) sign. |
 | 7 | Fonts: (c) and Latin-1, no empty boxes | DONE: Montserrat (OFL-1.1) Latin-1 / Latin Extended-A / punctuation subset added as the first fallback; any other codepoint without a glyph draws a small grey dot instead of an empty box. Twemoji (815 emoji) still used for emoji. |
-| 8 | VERIFY the M5Stack component licence text and Espressif driver source URLs in the notices | OPEN (not verified from an authoritative source). |
+| 8 | VERIFY the M5Stack component licence text and Espressif driver source URLs in the notices | DONE, 3 Dec 2026: M5Stack MIT text copied verbatim from [M5Tab5-UserDemo `LICENSE`](https://github.com/m5stack/M5Tab5-UserDemo/blob/main/LICENSE) (SPDX MIT, (c) 2025 M5Stack Technology CO LTD). ESP-IDF v5.4.1, esp-hosted-mcu and the PHY/Wi-Fi library `LICENSE` files are Apache-2.0 (official text in `LICENSES/Apache-2.0.txt`; copyright Espressif Systems (Shanghai) CO LTD). LCD drivers: Apache-2.0 from esp-iot-solution / esp-bsp / the ESP Component Registry. The earlier “proprietary radio library” wording was wrong for IDF 5.4.1 and is corrected. |
 | 9 | Contact Adam Wien (courtesy; Tab5-Meshtastic is GPL-3.0 and this project derives from it) | OPEN (owner decision). |
 | 10 | README/M5Burner images (`docs/images/`) | DONE: `hero.jpg` and `banner.jpg` are a forest product shot of Live View at a regional zoom (no local street-level labels). Earlier close-up chat/map screenshots were removed before publish. |
 

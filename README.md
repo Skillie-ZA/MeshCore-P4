@@ -119,10 +119,22 @@ unlawful use.
 
 ## Licence
 
-**GPL-3.0-only.** See [`LICENSE`](LICENSE). This project builds on
-[Tab5-Meshtastic](https://github.com/hardparking/Tab5-Meshtastic) by Adam Wien (GPL-3.0) and bundles MeshCore (MIT),
-RadioLib (MIT), LVGL (MIT), Espressif components (Apache-2.0), fonts and icons (OFL, Apache-2.0, CC BY 4.0).
-All notices are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); licence texts are in [`LICENSES/`](LICENSES).
+**GPL-3.0-only.** See [`LICENSE`](LICENSE).
+
+MeshCore-P4 is a modified version of [Tab5-Meshtastic](https://github.com/hardparking/Tab5-Meshtastic)
+by Adam Wien (GitHub: [hardparking](https://github.com/hardparking)). That project is licensed under
+GPL-3.0 (the licence text has no “or later” grant; see commit `2911a6e`). The original is a Meshtastic
+Bluetooth client for the M5Stack Tab5. This project, first published 3 December 2026, keeps and extends
+that Tab5 UI and board support, replaces the Meshtastic backend with [MeshCore](https://github.com/meshcore-dev/MeshCore),
+runs MeshCore natively on the Tab5 with a Seeed Wio-SX1262, and adds a Guition JC1060 companion target,
+Live View, maps, Find My and related features.
+
+It also includes MeshCore (MIT, (c) 2025 Scott Powell / rippleradios.com), RadioLib (MIT, (c) 2018 Jan Gromeš),
+LVGL (MIT, (c) 2025 LVGL Kft), M5Stack Tab5 board support from
+[M5Tab5-UserDemo](https://github.com/m5stack/M5Tab5-UserDemo) (MIT, (c) 2025 M5Stack Technology CO LTD),
+Espressif ESP-IDF, ESP-Hosted-MCU and LCD drivers (Apache-2.0, (c) Espressif Systems (Shanghai) CO LTD),
+and fonts and icons (OFL-1.1, Apache-2.0, CC BY 4.0). Full notices are in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md); licence texts are in [`LICENSES/`](LICENSES).
 Corresponding source for every released binary is this repository at the matching tag.
 
 Emoji graphics are [Twemoji](https://github.com/jdecked/twemoji), (c) Twitter, Inc. and contributors, CC BY 4.0.

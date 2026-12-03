@@ -10,9 +10,17 @@ Every licence text is in `LICENSES/`. Copyright notices in the original files ar
 
 | Work | Licence | Copyright / author | Source | Where |
 |---|---|---|---|---|
-| **Tab5-Meshtastic** (commit `2911a6e`) | GPL-3.0 | Adam Wien (GitHub: hardparking) | https://github.com/hardparking/Tab5-Meshtastic | Both targets: structure and parts of `main/main.cpp`, `main/board/lcd_tools.*`, `main/board/keyboard.*`, `main/ble/ble_transport.*`, `main/app/app_state.*`, `main/app/settings.*`, `main/ui/ui_shell.*`, `main/ui/theme.h`. Files carry a "Portions derived from Tab5-Meshtastic" line. |
+| **Tab5-Meshtastic** (commit `2911a6e`) | GPL-3.0 (no “or later” grant) | Adam Wien (GitHub: [hardparking](https://github.com/hardparking)) | https://github.com/hardparking/Tab5-Meshtastic | Both targets: structure and parts of `main/main.cpp`, `main/board/lcd_tools.*`, `main/board/keyboard.*`, `main/ble/ble_transport.*`, `main/app/app_state.*`, `main/app/settings.*`, `main/ui/ui_shell.*`, `main/ui/theme.h`. Files carry a "Portions derived from Tab5-Meshtastic" line. |
 
-This is why the combined work is GPL-3.0-only: that repository is GPL-3.0 and has no "or later" grant.
+This project is a modified version of that work, first published 3 December 2026. The original is a
+Meshtastic Bluetooth client for the M5Stack Tab5. The principal changes are: the Meshtastic protocol
+and radio backend were replaced with MeshCore (a native MeshCore node on the Tab5 with a Wio-SX1262,
+and a MeshCore companion client on the JC1060); Live View, maps, Find My and related UI were added;
+and the JC1060 target was introduced. Unchanged portions keep their original headers.
+
+This is why the combined work is GPL-3.0-only: Tab5-Meshtastic’s README and `LICENSE` (and Adam Wien’s
+note on [issue #2](https://github.com/hardparking/Tab5-Meshtastic/issues/2), 4 October 2026) grant
+GPL-3.0 with no “or later” language.
 
 ## 2. MeshCore and its libraries (Tab5 target, `targets/tab5/components/meshcore_native/`)
 
@@ -32,8 +40,8 @@ The Arduino shim, ESP-IDF HAL and node glue in `port/` and `shim/` are original 
 
 | Work | Licence | Copyright | Source |
 |---|---|---|---|
-| `m5_tab5_component`, `m5_tab5_keyboard_component` | MIT (per SPDX headers) | (c) 2025-2026 M5Stack | https://github.com/m5stack (Tab5 user demo / BSP) |
-| `lcd_st7121/esp_lcd_st7121.*`, `lcd_ili9881/esp_lcd_ili9881c.c`, `lvgl_port/lvgl_port_disp.cpp`, `lvgl_port_touch.cpp` inside it | Apache-2.0 | (c) Espressif Systems (Shanghai) CO LTD | https://github.com/espressif/esp-iot-solution , https://github.com/espressif/esp-bsp |
+| `m5_tab5_component`, `m5_tab5_keyboard_component` | MIT | (c) 2025 M5Stack Technology CO LTD (some SPDX headers also say “2025-2026 M5Stack”) | https://github.com/m5stack/M5Tab5-UserDemo (upstream `LICENSE`, retrieved 3 Dec 2026). In-tree copy arrived via Tab5-Meshtastic. |
+| `lcd_st7121/esp_lcd_st7121.*`, `lcd_ili9881/esp_lcd_ili9881c.c`, touch GT911, and related `esp_lcd_*` / `lvgl_port_*` sources inside the Tab5 component | Apache-2.0 | (c) Espressif Systems (Shanghai) CO LTD | https://github.com/espressif/esp-iot-solution , https://github.com/espressif/esp-bsp , and the ESP Component Registry (`espressif/esp_lcd_ili9881c`, `espressif/esp_lcd_touch_gt911`, …). Some files also carry an M5Stack MIT SPDX header where M5Stack adapted them. |
 | `components/fatfs` (copy of the ESP-IDF 5.4.1 component with a changed `ffconf.h`) | Apache-2.0 (ESP-IDF glue) + FatFs licence (`src/`) | Espressif; (c) 2022 ChaN | https://github.com/espressif/esp-idf , http://elm-chan.org/fsw/ff/ |
 
 `lvgl_port_disp.cpp` has local changes (DSI IRAM-safe flicker fix). Files changed by this project say so in their history; the originals keep their headers.
@@ -61,8 +69,13 @@ The Arduino shim, ESP-IDF HAL and node glue in `port/` and `shim/` are original 
 | espressif/cmake_utilities (Tab5) | 1.3.0 | Apache-2.0 | Espressif |
 | **lvgl/lvgl** | 9.6.0 | MIT | (c) 2025 LVGL Kft |
 
-Exact versions are pinned in each target's `dependencies.lock`. The Apache-2.0 text is in `LICENSES/Apache-2.0.txt`.
-None of these packages ships an Apache `NOTICE` file in the pinned versions.
+Exact versions are pinned in each target's `dependencies.lock`. The official Apache-2.0 text (identical to
+https://www.apache.org/licenses/LICENSE-2.0.txt) is in `LICENSES/Apache-2.0.txt`. Copyright for these Espressif
+packages is Espressif Systems (Shanghai) CO LTD (sometimes written “Co., Ltd.”).
+
+`espressif/cmake_utilities` includes a `NOTICE` for a **build-time** helper (`esp_ddelta`, derived from
+ddelta/bsdiff, BSD-2-Clause, (c) 2003-2005 Colin Percival and (c) 2017 Julian Andres Klode). That helper is
+not linked into the firmware image.
 
 ## 6. Fonts, icons and images compiled into the firmware
 
@@ -81,10 +94,16 @@ No logos or brand artwork of M5Stack, Guition, Meshtastic or MeshCore are includ
 `targets/*/main/c6_network_adapter.bin` (1,385,328 bytes, SHA-256 `dfed7ee60a6219ad7aabc8df1b9e00bab7a293bff68cb4973d7527c9a1fbd34d`)
 is the unmodified prebuilt **ESP-Hosted-MCU co-processor firmware v3.0.6 for the ESP32-C6** (`network_adapter_esp32c6.bin`)
 published at https://github.com/pioarduino/esp-hosted-mcu-firmware/releases/tag/v3.0.6 (repository licence Apache-2.0;
-source of the firmware: Espressif `esp-hosted-mcu`, Apache-2.0, project `eh_cp_bt_wifi_hosted_hci_mcu`, built with ESP-IDF v5.5.5
-on 26 September 2026). It also contains Espressif's binary Wi-Fi/Bluetooth radio libraries, which Espressif licenses for use on
-its own chips. The firmware is only pushed to the Tab5's / JC1060's ESP32-C6 when the app asks for it (`c6_fw.cpp`).
-Provenance details and how to verify: `docs/C6-FIRMWARE.md`. It is not part of Tab5-Meshtastic and is not GPL code of this project.
+source of the firmware: Espressif [`esp-hosted-mcu`](https://github.com/espressif/esp-hosted-mcu), Apache-2.0,
+project `eh_cp_bt_wifi_hosted_hci_mcu`, built with ESP-IDF v5.5.5 on 26 September 2026). It also contains
+Espressif’s prebuilt PHY, Wi-Fi and Bluetooth controller libraries. In ESP-IDF 5.4.1 those libraries are
+Apache-2.0 as well (`components/esp_phy/lib/LICENSE`, `components/esp_wifi/lib/LICENSE`; the README states they
+are provided under the same licence as ESP-IDF, as “Object” form). The Bluetooth controller tree also has a
+`NOTICE` crediting Apache Mynewt NimBLE (The Apache Software Foundation; modifications (c) 2017-2024
+Espressif Systems (Shanghai) CO., LTD.; portions (c) 2015 Runtime Inc). They are closed-source object form,
+not a separate proprietary licence. The firmware is only pushed to the Tab5's / JC1060's ESP32-C6 when the
+app asks for it (`c6_fw.cpp`). Provenance details and how to verify: `docs/C6-FIRMWARE.md`. It is not part of
+Tab5-Meshtastic and is not GPL code of this project.
 
 ## 8. Map data, tiles and services (not distributed with the firmware; fetched by the user's device)
 
