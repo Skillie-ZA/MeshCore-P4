@@ -21,14 +21,14 @@ touch UI (Live View, chat, nodes, map, Find My, telemetry, settings). Two build 
 | [`targets/tab5`](targets/tab5) | **M5Stack Tab5** (ESP32-P4, 1280x720) + **Seeed Wio-SX1262** on the M5-Bus | **Native MeshCore node.** MeshCore companion firmware (v1.18.0) runs on the Tab5 itself and drives the LoRa radio. No second device needed. |
 | [`targets/jc1060`](targets/jc1060) | **Guition JC1060P470** (ESP32-P4, 7" 1024x600 portrait) | **Companion client.** Connects over Bluetooth LE to a separate MeshCore radio (like the phone app does). It has no LoRa radio of its own. |
 
-> Status: 1.0.0. Independent community project, not affiliated with or endorsed by MeshCore, M5Stack, Seeed or Guition.
+> Status: 1.0.1. Independent community project, not affiliated with or endorsed by MeshCore, M5Stack, Seeed or Guition.
 
 ## Features
 
 - **Live View**: live map of mesh traffic along estimated routes (see the note above).
 - Chat: channels and direct messages, emoji picker, hashtag channels, QR share of channels.
 - Nodes/contacts list, adverts, repeaters and room servers, remote login and sensor telemetry.
-- Map with OpenStreetMap-style tiles (cached on SD card), node labels, trails; GPS position.
+- Map with OpenStreetMap-style tiles (cached on the SD card, or in PSRAM for the session if there is no card), node labels, trails; GPS position.
 - **Find My**: opt-in location sharing inside a private channel, with per-member permissions.
 - Telemetry and location permission editor, light/dark theme, hardware keyboard (Tab5), Settings pages.
 - Tab5 only: radio setup wizard, TX on/off switch saved across reboots, lazy-discover of repeaters.
@@ -81,7 +81,7 @@ USB-C is the flash port. Opening the port resets the P4; keep the battery connec
 
 ```sh
 # whole image at offset 0x0 (bootloader + partition table + app)
-esptool.py --chip esp32p4 write_flash 0x0 release/tab5/meshcore-p4-tab5-1.0.0-merged.bin
+esptool.py --chip esp32p4 write_flash 0x0 release/tab5/meshcore-p4-tab5-1.0.1-merged.bin
 # or from a build tree
 idf.py -C targets/tab5 -p <port> flash
 ```
@@ -91,15 +91,15 @@ Flashing replaces whatever app is on the device. Take a copy of the factory firm
 
 ## SD card
 
-Use a FAT32 card. It stores map tiles, route cache, GPX/exports and chat history. The firmware runs without a card,
-but maps then load from the network only and nothing is cached.
+Use a FAT32 card. It stores map tiles, route cache, GPX/exports and chat history. The firmware runs without a card:
+online map tiles then download into a PSRAM cache for the session (they are not kept after a reboot).
 
 ## Maps, caching and data use
 
-Map tiles are fetched over Wi-Fi from the provider you choose (default OpenStreetMap) and saved on the SD card.
+Map tiles are fetched over Wi-Fi from the provider you choose (default OpenStreetMap) and saved on the SD card when one is present. Without a card, viewed tiles are kept in a PSRAM session cache so the map still fills in over Wi-Fi.
 
 - **Browse-as-you-go only.** Only tiles in the view are requested, one request at a time, with an identifying User-Agent
-  (`MeshCore-P4/1.0 (+https://github.com/Skillie-ZA/MeshCore-P4)`). No area / bulk download and no prefetch ahead of the
+  (`MeshCore-P4/1.0.1 (+https://github.com/Skillie-ZA/MeshCore-P4)`). No area / bulk download and no prefetch ahead of the
   view for OpenStreetMap's public servers, as their [tile usage policy](https://operations.osmfoundation.org/policies/tiles/)
   requires. The "Update maps" button is therefore off for OpenStreetMap, OpenTopoMap, CyclOSM and OSM Humanitarian.
 - **Cache.** A saved tile is used for at least 7 days (longer if the server's `Cache-Control: max-age` / `Expires` say so, up
@@ -116,6 +116,10 @@ You are responsible for transmitting legally. Pick the frequency, bandwidth, pow
 allows (for example EU868 / UK868 / US915 / AU915) in the radio wizard or Settings. The firmware ships with TX
 **off until you enable it**. Use a matching antenna. The authors give no warranty and accept no liability for
 unlawful use.
+
+## Changelog
+
+See [`CHANGELOG.md`](CHANGELOG.md). **v1.0.1:** online map tiles now download and display without an SD card (PSRAM session cache); updated licence credits.
 
 ## Licence
 

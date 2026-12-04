@@ -35,7 +35,7 @@ static void mem_clear(void);
 static const char* TAG = "tiles";
 
 /* OSM rejects a library name or another app's name in the User-Agent (tile policy): name this app and its project URL. */
-#define UA        "MeshCore-P4/1.0 (+" CONFIG_MCP4_REPO_URL ")"
+#define UA        "MeshCore-P4/1.0.1 (+" CONFIG_MCP4_REPO_URL ")"
 #define MAX_BYTES (150 * 1024)
 #define WANT_N    48
 #define FAIL_N    64

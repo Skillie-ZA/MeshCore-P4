@@ -1,13 +1,12 @@
 # M5Burner listing (Tab5)
 
 Fill these in at M5Burner -> USER CUSTOM -> Publish (needs an M5Stack community account).
-Nothing has been published.
 
 - **Name:** MeshCore-P4 Tab5 (native MeshCore)
-- **Version:** 1.0.0
+- **Version:** 1.0.1
 - **Device type:** Tab5
-- **Github link:** https://github.com/Skillie-ZA/MeshCore-P4 (once the repository exists)
-- **Firmware:** `release/tab5/meshcore-p4-tab5-1.0.0-merged.bin` (M5Burner flashes it at 0x0)
+- **Github link:** https://github.com/Skillie-ZA/MeshCore-P4
+- **Firmware:** `release/tab5/meshcore-p4-tab5-1.0.1-merged.bin` (M5Burner flashes it at 0x0)
 - **Cover:** `docs/images/banner.jpg` (forest product shot, same as the README hero; no device screens)
 - **Visibility:** public (or private + Share Code to test first)
 
@@ -27,3 +26,8 @@ optional GPS module on Port C. TX is off until you enable it; set the correct re
 
 Open source (GPL-3.0). Built on MeshCore (MIT) and Tab5-Meshtastic by Adam Wien. Not affiliated with M5Stack or MeshCore.
 Flashing replaces the factory app.
+
+## Changelog
+
+- **v1.0.1:** online map tiles now download and display without an SD card (PSRAM session cache); updated licence credits.
+- **v1.0.0:** first public release.
