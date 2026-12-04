@@ -67,6 +67,8 @@ static volatile uint8_t s_pv = 1; /* low byte of tile_net_prov_gen(): cache entr
 static volatile bool s_sd_mounted;
 static volatile bool s_sd_tried;
 static volatile bool s_sd_retry;
+/* Tiles can be drawn: from the SD card, or (no card) downloaded over Wi-Fi into the PSRAM tile cache. */
+static bool tiles_drawable(void) { return s_sd_ok || tile_net_online_ready(); }
 static lv_obj_t* s_nomap;
 static volatile int  s_cur_z = 12;
 static volatile int  s_pref_z = -1; /* second zoom the worker may decode; -1 off */
@@ -281,12 +283,8 @@ static void worker(void*)
     ESP_LOGI(TAG, "sdcard %s (tiles %s)", s_sd_mounted ? "mounted" : "not mounted",
              s_sd_ok ? "ready" : "missing or failed");
     s_sd_tried = true;
-    while (!s_sd_ok) { /* no card: retried each time the Map tab opens */
-        while (!s_sd_retry) vTaskDelay(pdMS_TO_TICKS(500));
-        s_sd_retry = false;
-        ESP_LOGI(TAG, "retrying map card");
-        s_sd_ok = mount_sd();
-    }
+    /* No card: carry on anyway. Tiles downloaded over Wi-Fi are kept in the PSRAM cache (tile_net) and decoded
+     * from there; the card is retried each time the Map tab opens (s_sd_retry). */
 
     jpeg_decoder_handle_t dec = nullptr;
     jpeg_decode_engine_cfg_t ec = {};
@@ -311,7 +309,12 @@ static void worker(void*)
     /* No start-up warming of tiles around home: tiles are only ever fetched for what is in view (OSM tile policy). */
     for (;;) {
         tkey_t k;
-        if (xQueueReceive(s_req_q, &k, portMAX_DELAY) != pdTRUE) continue;
+        if (!s_sd_ok && s_sd_retry) {
+            s_sd_retry = false;
+            ESP_LOGI(TAG, "retrying map card");
+            s_sd_ok = mount_sd();
+        }
+        if (xQueueReceive(s_req_q, &k, s_sd_ok ? portMAX_DELAY : pdMS_TO_TICKS(500)) != pdTRUE) continue;
         result_t r = {};
         r.k = k;
         bool zoom_ok = k.z == s_cur_z || (s_pref_z >= 0 && k.z == s_pref_z);
@@ -384,9 +387,35 @@ static void worker(void*)
                 }
                 decoded = true;
             }
+            if (!decoded && out && out_cap >= TILE_BYTES) {
+                /* No SD card (or not on it): the tile downloaded over Wi-Fi may be in the PSRAM cache. */
+                bool mpng = false;
+                uint32_t mn = tile_net_mem_copy(k.z - d, k.x >> d, k.y >> d, in, (uint32_t)in_cap, &mpng);
+                if (mn >= 8 && mpng) {
+                    if (!tile_net_is_osm_block(in, mn) && tile_net_png_to_565(in, mn, out)) decoded = true;
+                } else if (mn >= 8 && in[0] == 0xFF && in[1] == 0xD8) {
+                    uint32_t outsz = 0;
+                    SemaphoreHandle_t lk = lcd_dma2d_lock();
+                    bool got = !lk;
+                    if (lk) {
+                        for (int t = 0; t < 10 && !got; ++t)
+                            got = xSemaphoreTake(lk, pdMS_TO_TICKS(20)) == pdTRUE;
+                    }
+                    if (lk && !got) {
+                        r.missing = false;
+                        r.buf = nullptr;
+                        r.ms = 0xffffffffu; /* skipped: layout will ask again */
+                        xQueueSend(s_res_q, &r, 0);
+                        goto next_tile;
+                    }
+                    esp_err_t je = jpeg_decoder_process(dec, &dc, in, mn, out, out_cap, &outsz);
+                    if (lk) xSemaphoreGive(lk);
+                    if (je == ESP_OK && outsz >= TILE_BYTES) decoded = true;
+                }
+            }
             if (decoded) { ok = true; break; }
         }
-        { /* not on the card at its own zoom: ask Wi-Fi for it (no-op when off) */
+        { /* not on the card or in PSRAM at its own zoom: ask Wi-Fi for it (no-op when off) */
             int nb = (k.big ? 1 : 0);
             if (!ok || d > nb) tile_net_want(k.z - nb, k.x >> nb, k.y >> nb);
             r.approx = ok && d > nb;
@@ -618,7 +647,7 @@ static void net_poll(void)
         else s_defer[k++] = s_defer[i];
     }
     s_n_defer = k;
-    if (changed && s_sd_ok) {
+    if (changed && tiles_drawable()) {
         if (s_visible) layout();
         if (s_tile_listener) s_tile_listener();
     }
@@ -710,7 +739,7 @@ static void layout(void)
         if (s_tiles) lv_obj_invalidate(s_tiles);
         return;
     }
-    if (!s_sd_ok) { /* no tiles: plain background, markers still at their positions */
+    if (!tiles_drawable()) { /* no tiles (no SD card, no Wi-Fi): plain background, markers still at their positions */
         for (int i = 0; i < GRID_C * GRID_R; ++i) lv_obj_add_flag(s_img[i], LV_OBJ_FLAG_HIDDEN);
         place_markers();
         return;
@@ -758,7 +787,7 @@ static void poll_cb(lv_timer_t*)
     if (!s_box) return;
     net_poll();
     static int shown = -1; /* 1 = "No map" label showing */
-    int want = (s_sd_ok || (s_tracer_on && s_tracer_graph)) ? 0 : 1;
+    int want = (tiles_drawable() || (s_tracer_on && s_tracer_graph)) ? 0 : 1;
     if (want != shown) {
         shown = want;
         if (want) lv_obj_remove_flag(s_nomap, LV_OBJ_FLAG_HIDDEN);
@@ -766,7 +795,7 @@ static void poll_cb(lv_timer_t*)
         if (s_visible) layout();
         if (s_tile_listener) s_tile_listener();
     }
-    if (!s_sd_ok) return;
+    if (!tiles_drawable()) return;
     bool got = false;
     result_t r;
     while (xQueueReceive(s_res_q, &r, 0) == pdTRUE) {
@@ -2541,7 +2570,7 @@ void map_saver_enter(void)
     tracer_fabs(false);
     if (s_uncert_btn) lv_obj_add_flag(s_uncert_btn, LV_OBJ_FLAG_HIDDEN);
     if (s_nomap) {
-        if (s_sd_ok) lv_obj_add_flag(s_nomap, LV_OBJ_FLAG_HIDDEN);
+        if (tiles_drawable()) lv_obj_add_flag(s_nomap, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_remove_flag(s_nomap, LV_OBJ_FLAG_HIDDEN);
     }
     place_markers();
@@ -3112,7 +3141,7 @@ void map_focus(double lat, double lon)
 }
 
 /* ---------- shared tile cache for other map views (LVGL thread only) ---------- */
-bool map_tiles_ready(void) { return s_sd_ok; }
+bool map_tiles_ready(void) { return tiles_drawable(); }
 
 void map_tiles_frame(int z)
 {
@@ -3130,7 +3159,7 @@ void map_tiles_prefetch(int z) { s_pref_z = z; }
 
 bool map_tile_settled(int z, int32_t x, int32_t y)
 {
-    if (!s_sd_ok) return true;
+    if (!tiles_drawable()) return true;
     if (z < 0 || z > 24) return true;
     int n = 1 << z;
     if (x < 0 || y < 0 || x >= n || y >= n) return true;
@@ -3147,7 +3176,7 @@ bool map_tile_settled(int z, int32_t x, int32_t y)
 
 const uint8_t* map_tile(int z, int32_t x, int32_t y)
 {
-    if (!s_sd_ok) return nullptr;
+    if (!tiles_drawable()) return nullptr;
     int n = 1 << z;
     if (x < 0 || y < 0 || x >= n || y >= n) return nullptr;
     tkey_t k = { (int8_t)z, (int8_t)s_big, x, y, s_pv }; /* same label style as the Map tab */

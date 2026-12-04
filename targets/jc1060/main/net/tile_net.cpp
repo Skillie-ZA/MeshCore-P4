@@ -30,6 +30,7 @@
 
 extern "C" unsigned lodepng_decode32(unsigned char** out, unsigned* w, unsigned* h, const unsigned char* in, size_t insize);
 bool map_sd_mounted(void); /* map_view.cpp */
+static void mem_clear(void);
 
 static const char* TAG = "tiles";
 
@@ -203,6 +204,7 @@ static void prov_changed(void)
     s_block_until = 0;               /* a pause belonged to the old server */
     s_drop_req = true;
     s_prov_gen++;
+    mem_clear(); /* PSRAM tiles belong to the old source */
     s_retry_gen++;
     s_gen++;
     ESP_LOGI(TAG, "map source now %s (tiles in %s)", k_prov[s_prov].name, s_root);
@@ -394,6 +396,98 @@ bool tile_net_next_arrival(int* z, int32_t* x, int32_t* y)
 uint32_t tile_net_retry_gen(void) { return s_retry_gen; }
 uint32_t tile_net_gen(void) { return s_gen; }
 
+/* ---------- no SD card: PSRAM tile cache (this session only) ----------
+ * Without a card there is nowhere to keep tiles, but the maps should still fill in over Wi-Fi. Downloaded tiles
+ * are kept encoded (PNG/JPEG, typically 15-50 KB each) in PSRAM, tagged with the map source generation. Only tiles
+ * the decoder asked for are fetched (the same on-demand path and rate limit), so this stays browse-as-you-go.
+ * Least recently used tiles go first when the cache is full; an evicted tile is fetched again only if it is looked
+ * at again. */
+#define MEM_N      64
+#define MEM_BUDGET (3 * 1024 * 1024)
+typedef struct {
+    int8_t   z;
+    int32_t  x, y;
+    uint32_t pgen;
+    uint8_t* data;
+    uint32_t len;
+    uint32_t lru;
+    bool     png;
+} mem_tile_t;
+static mem_tile_t s_mem[MEM_N];
+static int        s_mem_n;
+static uint32_t   s_mem_bytes;
+static uint32_t   s_mem_lru;
+
+static int mem_find_locked(int z, int32_t x, int32_t y)
+{
+    for (int i = 0; i < s_mem_n; ++i)
+        if (s_mem[i].pgen == s_prov_gen && s_mem[i].z == z && s_mem[i].x == x && s_mem[i].y == y) return i;
+    return -1;
+}
+
+static void mem_drop_locked(int i)
+{
+    heap_caps_free(s_mem[i].data);
+    s_mem_bytes -= s_mem[i].len;
+    s_mem[i] = s_mem[--s_mem_n];
+}
+
+static void mem_clear(void)
+{
+    lock();
+    while (s_mem_n > 0) mem_drop_locked(s_mem_n - 1);
+    unlock();
+}
+
+static bool mem_store(int z, int32_t x, int32_t y, const uint8_t* d, uint32_t n, bool png)
+{
+    if (n == 0 || n > MEM_BUDGET) return false;
+    uint8_t* buf = (uint8_t*)heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
+    if (!buf) { ESP_LOGW(TAG, "no PSRAM for tile z%d %ld/%ld (%lu bytes)", z, (long)x, (long)y, (unsigned long)n); return false; }
+    memcpy(buf, d, n);
+    lock();
+    int i = mem_find_locked(z, x, y);
+    if (i >= 0) mem_drop_locked(i);
+    while (s_mem_n > 0 && (s_mem_n == MEM_N || s_mem_bytes + n > MEM_BUDGET)) {
+        int lru = 0;
+        for (int k = 1; k < s_mem_n; ++k) if (s_mem[k].lru < s_mem[lru].lru) lru = k;
+        mem_drop_locked(lru);
+    }
+    s_mem[s_mem_n++] = { (int8_t)z, x, y, s_prov_gen, buf, n, ++s_mem_lru, png };
+    int cnt = s_mem_n;
+    uint32_t kb = s_mem_bytes = s_mem_bytes + n;
+    unlock();
+    if (cnt == 1 || (cnt % 20) == 0) ESP_LOGI(TAG, "no SD card: tile z%d %ld/%ld kept in PSRAM (%d tiles, %lu KB)", z, (long)x, (long)y, cnt, (unsigned long)(kb / 1024));
+    return true;
+}
+
+static bool mem_have(int z, int32_t x, int32_t y)
+{
+    if (!s_mx) return false;
+    lock();
+    bool have = mem_find_locked(z, x, y) >= 0;
+    unlock();
+    return have;
+}
+
+uint32_t tile_net_mem_copy(int z, int32_t x, int32_t y, uint8_t* dst, uint32_t cap, bool* png)
+{
+    if (!s_mx || !dst) return 0;
+    uint32_t n = 0;
+    lock();
+    int i = mem_find_locked(z, x, y);
+    if (i >= 0 && s_mem[i].len <= cap) {
+        memcpy(dst, s_mem[i].data, s_mem[i].len);
+        n = s_mem[i].len;
+        if (png) *png = s_mem[i].png;
+        s_mem[i].lru = ++s_mem_lru;
+    }
+    unlock();
+    return n;
+}
+
+bool tile_net_online_ready(void) { return wifi_mgr_up() || s_mem_n > 0; }
+
 /* ---------- files ---------- */
 static void tile_path(char* out, int cap, int z, int32_t x, int32_t y, const char* ext)
 {
@@ -449,6 +543,10 @@ static time_t tile_exists(int z, int32_t x, int32_t y)
             if (hit) { unlink(p); ESP_LOGW(TAG, "removed blocked tile %s", p); return 0; }
         }
         return st.st_mtime ? st.st_mtime : 1;
+    }
+    if (mem_have(z, x, y)) { /* no SD card: kept in PSRAM this session, so never stale */
+        time_t now = time(nullptr);
+        return CLOCK_OK(now) ? now : 1;
     }
     return 0;
 }
@@ -709,12 +807,13 @@ static int fetch(int z, int32_t x, int32_t y)
     }
     if (!jpg && !png) { ESP_LOGW(TAG, "z%d %ld/%ld: not a JPEG or PNG", z, (long)x, (long)y); note_err("Response was not a map tile"); mark_failed(z, x, y); return 0; }
     if (pgen != s_prov_gen) return 0; /* source changed while downloading: never file it under the new one */
-    if (!save_tile(z, x, y, s_buf, s_len, png)) { mark_failed(z, x, y); return 0; }
+    bool on_card = map_sd_mounted() && save_tile(z, x, y, s_buf, s_len, png);
+    if (!on_card && !mem_store(z, x, y, s_buf, s_len, png)) { mark_failed(z, x, y); return 0; }
     {   /* Honour a longer server lifetime: the card keeps 7 days by default, so push the file time forward by the extra. */
         int64_t ttl = s_hdr_ttl;
         if (ttl < 0 && s_hdr_exp > 0 && s_hdr_date > 0) ttl = (int64_t)(s_hdr_exp - s_hdr_date);
         time_t now = time(nullptr);
-        if (ttl > KEEP_MIN_SECS && CLOCK_OK(now)) {
+        if (on_card && ttl > KEEP_MIN_SECS && CLOCK_OK(now)) {
             if (ttl > KEEP_MAX_SECS) ttl = KEEP_MAX_SECS;
             char dst[96];
             tile_path(dst, sizeof(dst), z, x, y, png ? "png" : "jpg");
@@ -850,7 +949,7 @@ static void net_task(void*)
     bool was_up = false;
     for (;;) {
         if (s_drop_req) { s_drop_req = false; drop_client(); } /* map source changed */
-        bool up = wifi_mgr_up() && map_sd_mounted();
+        bool up = wifi_mgr_up(); /* no SD card needed: tiles then go to the PSRAM cache */
         if (up != was_up) {
             was_up = up;
             if (up) { s_retry_gen++; ESP_LOGI(TAG, "Wi-Fi up: missing tiles %s (source %s)", od_eff() ? (s_ondemand ? "load while panning" : "load while panning (always for this source)") : "only with Update maps", k_prov[s_prov].name); }

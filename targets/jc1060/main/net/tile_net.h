@@ -104,6 +104,13 @@ bool tile_net_is_osm_block(const uint8_t* d, uint32_t n);
 /* Boot self-test of the PNG path on an embedded tile (logs the result). */
 void tile_net_png_selftest(void);
 
+/* No SD card: downloaded tiles (viewed tiles only, same rate limit) are kept in a PSRAM cache for this session
+ * instead of on the card, so the maps still fill in over Wi-Fi. Copies the encoded tile into dst (cap bytes);
+ * returns its size, 0 if it is not cached. *png: PNG (else JPEG). Any task. */
+uint32_t tile_net_mem_copy(int z, int32_t x, int32_t y, uint8_t* dst, uint32_t cap, bool* png);
+/* 1 once Wi-Fi is connected or a tile is held in the PSRAM cache: the maps can show online tiles without an SD card. */
+bool tile_net_online_ready(void);
+
 #ifdef __cplusplus
 }
 #endif
